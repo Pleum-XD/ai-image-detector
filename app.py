@@ -4,25 +4,24 @@ import torch.nn as nn
 from torchvision import models, transforms
 from PIL import Image
 import os
-import urllib.request
+import gdown  # ใช้ gdown เพื่อโหลดไฟล์ขนาดใหญ่จาก Google Drive ได้โดยตรง
 
 # --- 1. ตั้งค่าการดาวน์โหลดไฟล์โมเดลจาก Google Drive ---
 MODEL_PATH = 'ai_detector_weight.pth'
-# ใช้ File ID ที่คุณให้มา
 FILE_ID = '1bX2pN8u-uNFE8fABLfxDl6n0yw25W115' 
-MODEL_URL = f'https://drive.google.com/uc?export=download&id={FILE_ID}'
+# ลิงก์สำหรับ gdown
+MODEL_URL = f'https://drive.google.com/uc?id={FILE_ID}'
 
 def download_model():
-    # ตรวจสอบว่ามีไฟล์โมเดลในระบบหรือยัง
     if not os.path.exists(MODEL_PATH):
-        with st.spinner('📦 กำลังดาวน์โหลดสมอง AI จาก Google Drive (ทำเฉพาะครั้งแรก)...'):
+        with st.spinner('📦 กำลังดาวน์โหลดโมเดลจาก Google Drive (ข้ามหน้าตรวจสอบไวรัส)...'):
             try:
-                # ทำการดาวน์โหลดไฟล์
-                urllib.request.urlretrieve(MODEL_URL, MODEL_PATH)
+                # ใช้ gdown โหลดไฟล์จริงมาทับไฟล์เดิมที่อาจจะเสีย
+                gdown.download(MODEL_URL, MODEL_PATH, quiet=False)
                 st.success('✅ ดาวน์โหลดโมเดลสำเร็จ!')
             except Exception as e:
                 st.error(f'❌ ไม่สามารถดาวน์โหลดโมเดลได้: {e}')
-                st.info("โปรดตรวจสอบว่าไฟล์ใน Google Drive เปิดแชร์แบบ 'Anyone with the link' แล้ว")
+                st.info("ตรวจสอบว่าไฟล์ใน Google Drive เปิดแชร์แบบ 'Anyone with the link' หรือยัง")
 
 # --- 2. โครงสร้างโมเดล (ResNet18) ---
 def get_model_structure():
@@ -39,13 +38,17 @@ def load_trained_model():
     if os.path.exists(MODEL_PATH):
         try:
             model = get_model_structure()
-            # แก้ไขจุดนี้: เพิ่ม weights_only=False เพื่อให้โหลดไฟล์ใน PyTorch 2.6+ ได้
+            # แก้ไขเรื่องความปลอดภัย PyTorch ด้วย weights_only=False
             state_dict = torch.load(MODEL_PATH, map_location=torch.device('cpu'), weights_only=False)
             model.load_state_dict(state_dict)
             model.eval()
             return model
         except Exception as e:
+            # หากยังเจอ Error เรื่อง invalid load key ให้ลบไฟล์ที่เสียทิ้งเพื่อให้ระบบโหลดใหม่รอบหน้า
+            if os.path.exists(MODEL_PATH):
+                os.remove(MODEL_PATH)
             st.error(f"❌ เกิดข้อผิดพลาดในการโหลด Weight: {e}")
+            st.warning("ระบบได้ลบไฟล์ที่เสียทิ้งแล้ว กรุณา Refresh หรือ Reboot app อีกครั้งเพื่อโหลดใหม่")
             return None
     return None
 
@@ -54,7 +57,7 @@ st.set_page_config(page_title="AI vs Human Image Detector", page_icon="🛡️")
 
 st.title("🛡️ AI Image Detector")
 st.markdown("---")
-st.write("อัปโหลดรูปภาพเพื่อตรวจสอบความแม่นยำด้วยระบบ AI")
+st.write("อัปโหลดรูปภาพเพื่อตรวจสอบว่าสร้างโดย AI หรือเป็นรูปถ่ายจริง")
 
 # โหลดโมเดล
 model = load_trained_model()
@@ -90,3 +93,15 @@ if uploaded_file is not None:
                 col1, col2 = st.columns(2)
                 col1.metric("โอกาสที่เป็น AI", f"{ai_score:.2f}%")
                 col2.metric("โอกาสที่เป็นรูปจริง", f"{real_score:.2f}%")
+
+                if ai_score > real_score:
+                    st.error(f"⚠️ ผลลัพธ์: น่าจะสร้างโดย **AI** ({ai_score:.1f}%)")
+                else:
+                    st.success(f"✅ ผลลัพธ์: น่าจะเป็น **รูปถ่ายจริง** ({real_score:.1f}%)")
+                
+                st.progress(ai_score / 100)
+        else:
+            st.error("โมเดลไม่พร้อมใช้งาน กรุณารีเฟรชหน้าเว็บ")
+
+st.markdown("---")
+st.caption("AI Detector Project | Powered by PyTorch & Streamlit")
